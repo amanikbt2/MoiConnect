@@ -5401,6 +5401,12 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
       return admin2AuthHeaders();
     }
 
+    async function adminRequestHeaders(jsonBody) {
+      const token = await ensureAdminToken();
+      if (!token) throw new Error('An administrator session is required. Please sign in again.');
+      return Object.assign({ 'Authorization': 'Bearer ' + token }, jsonBody ? { 'Content-Type': 'application/json' } : {});
+    }
+
     async function loadAdmin2Credentials() {
       const body = document.getElementById('admin2-credentials-body');
       const status = document.getElementById('admin2-credentials-status');
@@ -6704,6 +6710,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
           imageForm.append('file', imageFile);
           const imageRes = await fetch('/api/v1/notify/upload-media', {
             method: 'POST',
+            headers: await adminRequestHeaders(false),
             body: imageForm
           });
           const imageJson = await imageRes.json();
@@ -6716,7 +6723,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         btn.innerText = '⏳ Broadcasting...';
         const res = await fetch('/api/v1/notify/popups', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await adminRequestHeaders(true),
           body: JSON.stringify({
             type: 'normal',
             title,
@@ -6854,12 +6861,12 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         const imageFile = document.getElementById('pop-interactive-image').files[0];
         if (imageFile) {
           const form = new FormData(); form.append('file', imageFile);
-          const upload = await fetch('/api/v1/notify/upload-media', { method: 'POST', body: form });
+          const upload = await fetch('/api/v1/notify/upload-media', { method: 'POST', headers: await adminRequestHeaders(false), body: form });
           const uploadJson = await upload.json();
           if (!upload.ok || !uploadJson.success) throw new Error(uploadJson.error || 'Banner upload failed.');
           imageUrl = uploadJson.data.imageUrl;
         }
-        const response = await fetch('/api/v1/notify/popups', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ type: 'interactive', title: document.getElementById('pop-interactive-title').value, subtitle: document.getElementById('pop-interactive-subtitle').value, body: document.getElementById('pop-interactive-body').value, imageUrl: imageUrl, inputs: inputs, targetAudience: document.getElementById('pop-interactive-audience').value, targetEmails: document.getElementById('pop-interactive-emails').value, hasCancelButton: document.getElementById('pop-interactive-cancel').checked }) });
+        const response = await fetch('/api/v1/notify/popups', { method: 'POST', headers: await adminRequestHeaders(true), body: JSON.stringify({ type: 'interactive', title: document.getElementById('pop-interactive-title').value, subtitle: document.getElementById('pop-interactive-subtitle').value, body: document.getElementById('pop-interactive-body').value, imageUrl: imageUrl, inputs: inputs, targetAudience: document.getElementById('pop-interactive-audience').value, targetEmails: document.getElementById('pop-interactive-emails').value, hasCancelButton: document.getElementById('pop-interactive-cancel').checked }) });
         const json = await response.json();
         if (!json.success) throw new Error(json.error || 'Could not create popup.');
         showToast('Interactive popup created: ' + (json.data?.popupId || ''));
@@ -6873,7 +6880,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
     }
 
     async function viewPopupResponses(id) {
-      const response = await fetch('/api/v1/notify/popups/' + encodeURIComponent(id) + '/responses');
+      const response = await fetch('/api/v1/notify/popups/' + encodeURIComponent(id) + '/responses', { headers: await adminRequestHeaders(false) });
       const json = await response.json();
       if (!json.success) { showToast(json.error || 'Could not load responses.', true); return; }
       function escapeResponseHtml(value) {
@@ -6929,7 +6936,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         try {
           const updateResponse = await fetch('/api/v1/notify/popups/' + encodeURIComponent(id) + '/responses/' + encodeURIComponent(responseId) + '/read', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: await adminRequestHeaders(true),
             body: JSON.stringify({ isRead: nextReadState })
           });
           const updateJson = await updateResponse.json();
@@ -6965,6 +6972,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
           imageForm.append('file', imageFile);
           const imageRes = await fetch('/api/v1/notify/upload-media', {
             method: 'POST',
+            headers: await adminRequestHeaders(false),
             body: imageForm
           });
           const imageJson = await imageRes.json();
@@ -6977,7 +6985,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         btn.innerText = '⏳ Broadcasting...';
         const res = await fetch('/api/v1/notify/popups', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await adminRequestHeaders(true),
           body: JSON.stringify({
             type: 'update',
             minAppVersion,
@@ -7095,7 +7103,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
       if (!container) return;
 
       try {
-        const res = await fetch('/api/v1/notify/popups');
+        const res = await fetch('/api/v1/notify/popups', { headers: await adminRequestHeaders(false) });
         const json = await res.json();
         if (!json.success || !json.data) return;
 
@@ -7151,7 +7159,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
     async function handleDeletePopup(id) {
       if (!confirm('Are you sure you want to delete this popup? It will no longer show up to users.')) return;
       try {
-        const res = await fetch('/api/v1/notify/popups/' + id, { method: 'DELETE' });
+        const res = await fetch('/api/v1/notify/popups/' + id, { method: 'DELETE', headers: await adminRequestHeaders(false) });
         const json = await res.json();
         if (json.success) {
           showToast('Popup removed successfully.');
@@ -9060,7 +9068,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
     async function deleteAllPopupHistory() {
       if (!confirm('Delete all in-app popup history and response records? This cannot be undone.')) return;
       try {
-        const res = await fetch('/api/v1/notify/popups', { method: 'DELETE' });
+        const res = await fetch('/api/v1/notify/popups', { method: 'DELETE', headers: await adminRequestHeaders(false) });
         const json = await res.json();
         if (!json.success) throw new Error(json.error || 'Failed to delete popup history');
         showToast((json.deletedCount || 0) + ' in-app popup record(s) deleted.');
