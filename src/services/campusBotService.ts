@@ -537,7 +537,62 @@ export const cleanLeadingAssistantMention = (text: string): string => text
   .trim();
 export const stripAssistantMentions = cleanLeadingAssistantMention;
 
-const getConversationPrompt = async (message: any, assistant: Assistant): Promise<string> => {
+const getLatestForumUserMessages = async (message: any): Promise<{ sender: string; text: string }[]> => {
+  const assistantList = Object.values(assistants) as Assistant[];
+  const query: Record<string, any> = {
+    isPrivate: { $ne: true },
+    senderId: { $nin: assistantList.map((item) => item.id) },
+    senderEmail: { $nin: assistantList.map((item) => item.email) },
+    senderFaculty: { $ne: 'AI assistant' }
+  };
+  if (message._id) query._id = { $ne: message._id };
+  if (message.createdAt) query.createdAt = { $lte: new Date(message.createdAt) };
+
+  const recentMessages = await CommunityMessage.find(query)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(3)
+    .lean();
+
+  return recentMessages
+    .reverse()
+    .filter((item: any) => item.isPrivate !== true && !isAssistantSender(item))
+    .map((item: any) => ({
+      sender: String(item.senderName || 'User'),
+      text: String(item.text || '').trim()
+    }))
+    .filter((item) => item.text);
+};
+
+const getReplyThreadUserMessages = async (replyTo: any): Promise<{ sender: string; text: string }[]> => {
+  const replyTargetId = replyTo?.id || replyTo?._id;
+  if (!replyTargetId) return [];
+
+  let currId: string | undefined = String(replyTargetId);
+  const threadChain: { sender: string; text: string }[] = [];
+  const visited = new Set<string>();
+
+  for (let depth = 0; depth < 40 && currId && !visited.has(currId) && threadChain.length < 4; depth++) {
+    visited.add(currId);
+    const doc: any = await CommunityMessage.findById(currId).lean().catch(() => null);
+    if (!doc) break;
+
+    const docText = String(doc.text || '').trim();
+    if (docText && !isAssistantSender(doc)) {
+      threadChain.unshift({
+        sender: doc.senderName || 'User',
+        text: docText
+      });
+    }
+
+    currId = doc.replyTo?.id
+      ? String(doc.replyTo.id)
+      : (doc.botReplyFor ? String(doc.botReplyFor).replace(/_(bot|ai)$/, '') : undefined);
+  }
+
+  return threadChain;
+};
+
+export const getConversationPrompt = async (message: any, assistant: Assistant): Promise<string> => {
   const isFromAssistant = isAssistantSender(message);
   const senderName = String(message.senderName || (isFromAssistant ? 'Assistant' : 'Student')).trim();
   const rawText = String(message.text || '').trim();
@@ -546,33 +601,19 @@ const getConversationPrompt = async (message: any, assistant: Assistant): Promis
   const promptLines: string[] = [];
   const replyToObj = message.replyTo;
   const replyTargetId = replyToObj?.id || replyToObj?._id;
+  const isReplyToAssistant = !!getAssistantKind(replyToObj);
+  const contextMessages = replyTargetId && (isFromAssistant || isReplyToAssistant)
+    ? await getReplyThreadUserMessages(replyToObj)
+    : isFromAssistant
+      ? []
+      : await getLatestForumUserMessages(message);
 
-  if (replyTargetId) {
-    let currId: string | undefined = String(replyTargetId);
-    const threadChain: { sender: string; text: string }[] = [];
-    const visited = new Set<string>();
-
-    for (let depth = 0; depth < 4 && currId && !visited.has(currId); depth++) {
-      visited.add(currId);
-      const doc: any = await CommunityMessage.findById(currId).lean().catch(() => null);
-      if (!doc) break;
-      const docText = String(doc.text || '').trim();
-      if (docText) {
-        threadChain.unshift({
-          sender: doc.senderName || 'User',
-          text: docText
-        });
-      }
-      currId = doc.replyTo?.id ? String(doc.replyTo.id) : (doc.botReplyFor ? String(doc.botReplyFor).replace(/_(bot|ai)$/, '') : undefined);
+  if (contextMessages.length > 0) {
+    promptLines.push('--- Recent User Conversation Context ---');
+    for (const item of contextMessages) {
+      promptLines.push(`${item.sender}: ${item.text}`);
     }
-
-    if (threadChain.length > 0) {
-      promptLines.push('--- Conversation Context ---');
-      for (const item of threadChain) {
-        promptLines.push(`${item.sender}: ${item.text}`);
-      }
-      promptLines.push('-----------------------------');
-    }
+    promptLines.push('----------------------------------------');
   }
 
   if (isFromAssistant) {
