@@ -392,8 +392,9 @@ export const uploadPaperFile = async (req: AuthenticatedRequest, res: Response):
 
     const cleanOrig = req.file.originalname.toLowerCase();
     const ext = path.extname(cleanOrig).replace('.', '');
+    const mimeType = (req.file.mimetype || '').toLowerCase();
     let detectedType = 'pdf';
-    if (['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'ico', 'tiff'].includes(ext)) {
+    if (mimeType.startsWith('image/') || ['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'svg', 'ico', 'tiff'].includes(ext)) {
       detectedType = 'image';
     } else if (['doc', 'docx', 'dotx', 'odt'].includes(ext)) {
       detectedType = 'doc';
@@ -402,7 +403,7 @@ export const uploadPaperFile = async (req: AuthenticatedRequest, res: Response):
     } else if (ext === 'pdf') {
       detectedType = 'pdf';
     } else {
-      detectedType = ext || 'pdf';
+      detectedType = ext || 'file';
     }
 
     res.status(201).json({
