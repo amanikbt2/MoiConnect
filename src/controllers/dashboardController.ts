@@ -8159,6 +8159,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         }
         const res = await fetch('/api/v1/dashboard/papers/' + currentModalPaper._id + '/approve', {
           method: 'POST',
+          headers: await adminRequestHeaders(false),
           body: ttsInput && ttsInput.files && ttsInput.files[0] ? approveForm : undefined
         });
 
@@ -8191,7 +8192,7 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
       try {
         const res = await fetch('/api/v1/dashboard/papers/' + currentModalPaper._id + '/reject', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: await adminRequestHeaders(true),
           body: JSON.stringify({ reason })
         });
 
