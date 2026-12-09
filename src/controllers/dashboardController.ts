@@ -7039,9 +7039,9 @@ export const renderAdminDashboard = async (_req: Request, res: Response): Promis
         const actions = Array.isArray(item.actions) && item.actions.length
           ? item.actions
           : [{ label: item.actionButtonText || 'Explore', target: item.actionTarget || '/community', type: 'in_app' }];
-        actions.forEach(function(action, index) {
-          if (index > 0) addPopupAction();
-          const row = actionContainer.querySelectorAll('.popup-action-row')[index];
+        actions.forEach(function(action) {
+          addPopupAction();
+          const row = actionContainer.lastElementChild;
           row.querySelector('.pop-action-label').value = action.label || '';
           const kind = action.type === 'external' ? 'external' : 'in_app';
           row.querySelector('.pop-action-kind[value="' + kind + '"]').checked = true;

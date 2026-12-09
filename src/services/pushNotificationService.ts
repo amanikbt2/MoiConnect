@@ -569,16 +569,74 @@ export const formatSmartNotificationSnippet = (
   return cleanText || 'New message in Community';
 };
 
-export const sendCommunityMessagePush = async (messagePayload: {
-  senderId?: string;
+type CommunityMessagePushPayload = {
+  senderId?: unknown;
   senderName?: string;
   senderEmail?: string;
+  senderFaculty?: string;
+  senderCourse?: string;
+  senderYear?: string;
+  senderUniversity?: string;
+  avatarBg?: string;
+  senderBadge?: string;
   text?: string;
   fileAttachment?: any;
   stickerId?: string;
-  _id?: string;
+  _id?: unknown;
+  clientMsgId?: string;
+  createdAt?: string | Date;
+  updatedAt?: string | Date;
+  mentions?: unknown[];
+  replyTo?: any;
+  reactions?: unknown;
   senderAvatarUrl?: string;
-}): Promise<void> => {
+};
+
+export const serializeCommunityMessagePushSnapshot = (
+  messagePayload: CommunityMessagePushPayload,
+  avatarUrl?: string
+): string | undefined => {
+  const messageId = String(messagePayload._id || '');
+  const createdAt = messagePayload.createdAt
+    ? messagePayload.createdAt instanceof Date
+      ? messagePayload.createdAt
+      : new Date(messagePayload.createdAt)
+    : null;
+  const updatedAt = messagePayload.updatedAt
+    ? messagePayload.updatedAt instanceof Date
+      ? messagePayload.updatedAt
+      : new Date(messagePayload.updatedAt)
+    : null;
+  if (!messageId || !createdAt || !Number.isFinite(createdAt.getTime())) return undefined;
+
+  const snapshot = {
+    id: messageId,
+    clientMsgId: messagePayload.clientMsgId,
+    senderId: messagePayload.senderId ? String(messagePayload.senderId) : '',
+    senderName: messagePayload.senderName || 'Moi Student',
+    senderFaculty: messagePayload.senderFaculty,
+    senderCourse: messagePayload.senderCourse,
+    senderYear: messagePayload.senderYear,
+    senderUniversity: messagePayload.senderUniversity,
+    senderBadge: messagePayload.senderBadge,
+    avatarBg: messagePayload.avatarBg,
+    senderAvatarUrl: avatarUrl,
+    text: messagePayload.text || '',
+    fileAttachment: messagePayload.fileAttachment,
+    stickerId: messagePayload.stickerId,
+    replyTo: messagePayload.replyTo,
+    mentions: messagePayload.mentions,
+    reactions: messagePayload.reactions || {},
+    createdAt: createdAt.toISOString(),
+    updatedAt: updatedAt && Number.isFinite(updatedAt.getTime())
+      ? updatedAt.toISOString()
+      : createdAt.toISOString()
+  };
+  const serialized = JSON.stringify(snapshot);
+  return Buffer.byteLength(serialized, 'utf8') <= 2500 ? serialized : undefined;
+};
+
+export const sendCommunityMessagePush = async (messagePayload: CommunityMessagePushPayload): Promise<void> => {
   try {
     const senderIdStr = messagePayload.senderId ? String(messagePayload.senderId) : '';
     const senderEmailStr = (messagePayload.senderEmail || '').trim().toLowerCase();
@@ -633,6 +691,8 @@ export const sendCommunityMessagePush = async (messagePayload: {
       senderName
     );
 
+    const compactSnapshot = serializeCommunityMessagePushSnapshot(messagePayload, avatarUrl);
+
     const result = await sendPushToTokens(
       recipientTokens,
       senderName,
@@ -645,10 +705,11 @@ export const sendCommunityMessagePush = async (messagePayload: {
         senderName,
         avatarUrl,
         senderAvatarUrl: avatarUrl,
-        messageId: messagePayload._id,
+        messageId: String(messagePayload._id || ''),
         messagePreview: bodyText,
         notificationSubtitle: bodyText,
         notificationType: 'community_message',
+        ...(compactSnapshot ? { communityMessageSnapshot: compactSnapshot } : {}),
         ...(richContent ? { richContent } : {})
       }
     );

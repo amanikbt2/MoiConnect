@@ -521,7 +521,10 @@ export const setupSocketIO = (io: SocketIOServer): void => {
               reactions: {}
             });
             ack?.({ success: true, id: generatedId });
-            void sendCommunityMessagePush(messagePayload).catch(() => {});
+            void sendCommunityMessagePush({
+              ...messagePayload,
+              ...savedMessage.toObject()
+            }).catch(() => {});
             if (!stopBots && shouldCampusBotRespond(messagePayload.text, messagePayload.replyTo, messagePayload)) {
               void runCampusBotConversation(savedMessage, {
                 onTyping: (assistant, typing) => io.to('community_room').emit(

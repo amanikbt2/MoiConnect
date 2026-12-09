@@ -4,6 +4,7 @@ import { Message } from '../models/Message';
 import { AuthenticatedRequest } from '../middleware/auth';
 import { SendMessageInput } from '@moi/shared';
 import { sendDirectMessagePush } from '../services/pushNotificationService';
+import { getSocketIO } from '../socket';
 
 export const getConversations = async (req: AuthenticatedRequest, res: Response): Promise<void> => {
   try {
@@ -131,6 +132,21 @@ export const sendMessage = async (req: AuthenticatedRequest, res: Response): Pro
     await conversation.save();
 
     const populated = await message.populate('senderId', 'name email avatarUrl');
+
+    const io = getSocketIO();
+    if (io) {
+      const conversationId = String(conversation._id);
+      io.to(`conversation:${conversationId}`).emit('receive_message', populated);
+      conversation.participants.forEach((participantId) => {
+        const participant = participantId.toString();
+        if (participant !== sender._id.toString()) {
+          io.to(`user:${participant}`).emit('conversation_updated', {
+            conversationId,
+            lastMessage: populated
+          });
+        }
+      });
+    }
 
     setImmediate(() => {
       void sendDirectMessagePush(conversation, sender as any, text).catch(() => {});
